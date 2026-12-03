@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>英検3級 合格ツール</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--text:#1f2937;--sub:#6b7280;--main:#2563eb;--ok:#16a34a;--ng:#dc2626;--line:#e5e7eb}
+@media(prefers-color-scheme:dark){:root{--bg:#0f172a;--card:#1e293b;--text:#e5e7eb;--sub:#94a3b8;--main:#60a5fa;--line:#334155}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Hiragino Sans","Yu Gothic",sans-serif;background:var(--bg);color:var(--text);padding-bottom:env(safe-area-inset-bottom)}
+header{background:var(--main);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;flex:1}
+header button{background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:8px;padding:6px 12px;font-size:14px}
+main{max-width:640px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.menu{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 10px;text-align:center;font-size:15px;color:var(--text);font-weight:600}
+.menu small{display:block;color:var(--sub);font-weight:400;margin-top:4px;font-size:12px}
+.menu .ico{font-size:28px;display:block;margin-bottom:4px}
+.btn{display:block;width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:16px;text-align:left;margin-bottom:10px}
+.btn.primary{background:var(--main);color:#fff;text-align:center;border:0;font-weight:700}
+.btn.ok{background:#dcfce7;border-color:var(--ok);color:#14532d}
+.btn.ng{background:#fee2e2;border-color:var(--ng);color:#7f1d1d}
+.q{font-size:18px;line-height:1.6;white-space:pre-wrap;margin-bottom:14px}
+.prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:12px}
+.prog i{display:block;height:100%;background:var(--main)}
+.exp{background:var(--bg);border-radius:10px;padding:10px;margin:8px 0;font-size:14px;color:var(--sub)}
+.big{font-size:34px;font-weight:800;text-align:center;margin:8px 0}
+.row{display:flex;gap:8px}
+.row .btn{text-align:center}
+.chip{display:inline-block;padding:6px 12px;margin:4px;border-radius:999px;border:1px solid var(--main);color:var(--main);background:var(--card);font-size:16px}
+.chip.used{opacity:.3}
+.ans{min-height:52px;border:2px dashed var(--line);border-radius:10px;padding:6px;margin-bottom:10px}
+.ans .chip{background:var(--main);color:#fff}
+.sp{border:0;background:none;font-size:22px}
+.flash{min-height:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer}
+.flash .w{font-size:34px;font-weight:800}
+.flash .m{font-size:24px}
+.stat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.hint{color:var(--sub);font-size:13px}
+</style>
+</head>
+<body>
+<header><button id="back" hidden>← 戻る</button><h1 id="title">英検3級 合格ツール</h1><span id="streak" class="hint" style="color:#fff"></span></header>
+<main id="app"></main>
+<footer style="text-align:center;color:var(--sub);font-size:12px;padding:16px">v1</footer>
+<script src="data.js"></script>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---- 保存データ ----
+let S;
+try{S=JSON.parse(localStorage.getItem('eiken3')||'null')}catch(e){}
+S=S||{wrong:{},known:{},log:{},best:{}};
+const save=()=>{try{localStorage.setItem('eiken3',JSON.stringify(S))}catch(e){}};
+const today=()=>new Date().toISOString().slice(0,10);
+function logAnswer(key,ok){
+  const d=today();S.log[d]=S.log[d]||{n:0,c:0};S.log[d].n++;if(ok)S.log[d].c++;
+  if(ok){if(S.wrong[key]){S.wrong[key]--;if(S.wrong[key]<=0)delete S.wrong[key]}}
+  else S.wrong[key]=2;
+  save();
+}
+function streak(){let n=0,d=new Date();for(;;){const k=d.toISOString().slice(0,10);if(S.log[k]&&S.log[k].n>0){n++;d.setDate(d.getDate()-1)}else if(n===0&&k===today()){d.setDate(d.getDate()-1)}else break}return n}
+
+// ---- 音声 ----
+function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=.9;speechSynthesis.speak(u)}catch(e){}}
+
+// ---- 画面遷移 ----
+let stack=[];
+function go(fn,title){stack.push({fn,title});fn();$('#title').textContent=title||'英検3級 合格ツール';$('#back').hidden=false;window.scrollTo(0,0)}
+$('#back').onclick=()=>{stack.pop();const p=stack[stack.length-1];if(p){p.fn();$('#title').textContent=p.title}else home()};
+
+function home(){
+  stack=[];$('#back').hidden=true;$('#title').textContent='英検3級 合格ツール';
+  const t=S.log[today()]||{n:0,c:0},wc=Object.keys(S.wrong).length;
+  $('#streak').textContent=streak()?`🔥${streak()}日連続`:'';
+  app.innerHTML=`
+  <div class="card"><b>今日の学習</b><div class="big">${t.n}問 <span style="font-size:18px">(正解 ${t.c})</span></div>
+  <div class="hint" style="text-align:center">目標：1日20問。まずは毎日続けよう！</div></div>
+  <div class="grid">
+   <button class="menu" data-m="cards"><span class="ico">🃏</span>単語カード<small>${WORDS.length}語＋熟語${PHRASES.length}</small></button>
+   <button class="menu" data-m="wordq"><span class="ico">✍️</span>単語クイズ<small>英⇄日 4択</small></button>
+   <button class="menu" data-m="vocab"><span class="ico">📝</span>語い・文法<small>大問1 形式</small></button>
+   <button class="menu" data-m="talk"><span class="ico">💬</span>会話文<small>大問2 形式</small></button>
+   <button class="menu" data-m="read"><span class="ico">📖</span>長文<small>大問3・4 形式</small></button>
+   <button class="menu" data-m="order"><span class="ico">🔀</span>並べ替え<small>英作文の土台</small></button>
+   <button class="menu" data-m="mock"><span class="ico">🎯</span>ミニ模試<small>30問まとめて</small></button>
+   <button class="menu" data-m="weak"><span class="ico">🔁</span>苦手復習<small>${wc}問</small></button>
+  </div>
+  <div class="card" style="margin-top:14px"><b>📌 英検3級のポイント</b>
+  <div class="hint" style="margin-top:6px;line-height:1.7">一次試験：筆記（語い・会話・長文）＋リスニング、二次試験：面接。合格目安は正答率およそ6割。まずは単語・熟語と大問1を固めるのが近道です。</div>
+  <button class="btn" style="margin-top:10px" data-m="stats">📊 学習記録を見る</button>
+  <button class="btn" data-m="tips">🗣 二次面接のコツ</button></div>`;
+  app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>modes[b.dataset.m]());
+}
+
+// ---- クイズ共通エンジン ----
+// items: [{q, choices, ans, exp, key, speak?, passage?}]
+function runQuiz(items,title,after){
+  let i=0,score=0;const miss=[];
+  function show(){
+    if(i>=items.length)return finish();
+    const it=items[i];
+    app.innerHTML=`<div class="prog"><i style="width:${i/items.length*100}%"></i></div>
+    <div class="hint">${i+1} / ${items.length}</div>
+    <div class="card">${it.passage?`<div style="font-size:15px;line-height:1.7;margin-bottom:12px;white-space:pre-wrap">${esc(it.passage)}</div>`:''}
+    <div class="q">${esc(it.q)} ${it.speak?`<button class="sp" id="spk">🔊</button>`:''}</div>
+    <div id="ch"></div><div id="fb"></div></div>`;
+    if(it.speak){$('#spk').onclick=()=>speak(it.speak);}
+    const ch=$('#ch');
+    it.choices.forEach((c,idx)=>{
+      const b=document.createElement('button');b.className='btn';b.textContent=c;
+      b.onclick=()=>answer(idx);ch.appendChild(b);
+    });
+  }
+  function answer(idx){
+    const it=items[i],ok=idx===it.ans;
+    [...$('#ch').children].forEach((b,k)=>{b.disabled=true;if(k===it.ans)b.classList.add('ok');else if(k===idx)b.classList.add('ng')});
+    if(ok)score++;else miss.push(it);
+    logAnswer(it.key,ok);
+    $('#fb').innerHTML=`<div class="big" style="color:var(--${ok?'ok':'ng'})">${ok?'⭕ 正解！':'❌ ざんねん'}</div>
+    ${it.exp?`<div class="exp">${esc(it.exp)}</div>`:''}
+    <button class="btn primary" id="nx">${i+1>=items.length?'結果を見る':'次へ →'}</button>`;
+    $('#nx').onclick=()=>{i++;show()};
+    if(ok&&it.speak)speak(it.speak);
+  }
+  function finish(){
+    const pct=Math.round(score/items.length*100);
+    S.best[title]=Math.max(S.best[title]||0,pct);save();
+    app.innerHTML=`<div class="card"><div class="hint" style="text-align:center">${esc(title)}</div>
+    <div class="big">${score} / ${items.length}</div>
+    <div class="big" style="font-size:22px">${pct>=80?'🎉 すばらしい！合格圏内！':pct>=60?'👍 合格ライン！あと少し上を目指そう':'💪 復習すれば伸びる！'}</div></div>
+    ${miss.length?`<div class="card"><b>間違えた問題</b>${miss.map(m=>`<div class="exp"><b>${esc(m.q)}</b><br>正解：${esc(m.choices[m.ans])}${m.exp?'<br>'+esc(m.exp):''}</div>`).join('')}</div>`:''}
+    <button class="btn primary" id="again">もう一度</button><button class="btn" id="hm">ホームへ</button>`;
+    $('#again').onclick=()=>after?after():home();$('#hm').onclick=home;
+  }
+  show();
+}
+const mapQ=(arr,prefix)=>arr.map((q,n)=>({q:q[0],choices:q[1],ans:q[2],exp:q[3],key:prefix+n}));
+function shuffleChoices(it){const c=it.choices.map((t,k)=>({t,k}));const s=sh(c);return{...it,choices:s.map(x=>x.t),ans:s.findIndex(x=>x.k===it.ans)}}
+
+// 単語から4択を生成
+function wordItems(n,dir){
+  const pool=[...WORDS,...PHRASES];
+  return sh(pool).slice(0,n).map(w=>{
+    const wi=pool.indexOf(w);
+    const others=sh(pool.filter(x=>x!==w)).slice(0,3);
+    if(dir==='e2j'){
+      return shuffleChoices({q:w[0],choices:[w[1],...others.map(o=>o[1])],ans:0,exp:`${w[0]} = ${w[1]}\n${w[2]}（${w[3]}）`,key:'w'+wi+'e',speak:w[0]});
+    }
+    return shuffleChoices({q:w[1],choices:[w[0],...others.map(o=>o[0])],ans:0,exp:`${w[1]} = ${w[0]}\n${w[2]}（${w[3]}）`,key:'w'+wi+'j',speak:w[0]});
+  });
+}
+
+// ---- モード ----
+const modes={
+ cards(){go(()=>{
+   app.innerHTML=`<div class="card"><button class="btn" id="a">単語（${WORDS.length}語）</button><button class="btn" id="b">熟語・表現（${PHRASES.length}）</button><button class="btn" id="c">まだ覚えていないものだけ</button></div>`;
+   $('#a').onclick=()=>cardRun(WORDS);$('#b').onclick=()=>cardRun(PHRASES);
+   $('#c').onclick=()=>cardRun([...WORDS,...PHRASES].filter(w=>!S.known[w[0]]));
+ },'単語カード')},
+ wordq(){go(()=>{
+   app.innerHTML=`<div class="card"><button class="btn" id="a">英語 → 日本語（10問）</button><button class="btn" id="b">日本語 → 英語（10問）</button></div>`;
+   $('#a').onclick=()=>runQuiz(wordItems(10,'e2j'),'単語クイズ 英→日',modes.wordq);
+   $('#b').onclick=()=>runQuiz(wordItems(10,'j2e'),'単語クイズ 日→英',modes.wordq);
+ },'単語クイズ')},
+ vocab(){go(()=>{
+   const it=sh([...mapQ(QUIZ_VOCAB,'v'),...mapQ(QUIZ_GRAMMAR,'g')]).slice(0,15).map(shuffleChoices);
+   runQuiz(it,'語い・文法',modes.vocab);
+ },'語い・文法')},
+ talk(){go(()=>{runQuiz(sh(mapQ(QUIZ_TALK,'t')).map(shuffleChoices),'会話文',modes.talk)},'会話文')},
+ read(){go(()=>{
+   app.innerHTML=READING.map((r,i)=>`<button class="btn" data-i="${i}">📖 ${esc(r[0])}（${r[2].length}問）</button>`).join('');
+   app.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{
+     const r=READING[b.dataset.i];
+     runQuiz(r[2].map((q,n)=>shuffleChoices({q:q[0],choices:q[1],ans:q[2],exp:q[3],key:'r'+b.dataset.i+'_'+n,passage:r[1]})),'長文 '+r[0],modes.read);
+   });
+ },'長文')},
+ order(){go(()=>orderRun(),'並べ替え')},
+ mock(){go(()=>{
+   const it=[...sh(mapQ(QUIZ_VOCAB,'v')).slice(0,10),...sh(mapQ(QUIZ_GRAMMAR,'g')).slice(0,10),...sh(mapQ(QUIZ_TALK,'t')).slice(0,5),...sh(wordItems(5,'e2j'))].map(shuffleChoices);
+   runQuiz(it,'ミニ模試',modes.mock);
+ },'ミニ模試')},
+ weak(){go(()=>{
+   const keys=Object.keys(S.wrong);
+   if(!keys.length){app.innerHTML='<div class="card"><div class="big">🎉</div><div style="text-align:center">苦手な問題はありません！</div></div>';return}
+   const all={};mapQ(QUIZ_VOCAB,'v').forEach(x=>all[x.key]=x);mapQ(QUIZ_GRAMMAR,'g').forEach(x=>all[x.key]=x);mapQ(QUIZ_TALK,'t').forEach(x=>all[x.key]=x);
+   const pool=[...WORDS,...PHRASES];
+   const items=[];
+   keys.forEach(k=>{
+     if(all[k])items.push(shuffleChoices(all[k]));
+     else if(k[0]==='w'){const idx=parseInt(k.slice(1));const dir=k.slice(-1);const w=pool[idx];if(w){const o=sh(pool.filter(x=>x!==w)).slice(0,3);
+       items.push(shuffleChoices(dir==='e'?{q:w[0],choices:[w[1],...o.map(x=>x[1])],ans:0,exp:`${w[0]} = ${w[1]}\n${w[2]}`,key:k,speak:w[0]}:{q:w[1],choices:[w[0],...o.map(x=>x[0])],ans:0,exp:`${w[1]} = ${w[0]}\n${w[2]}`,key:k,speak:w[0]}))}}
+   });
+   runQuiz(sh(items).slice(0,15),'苦手復習',modes.weak);
+ },'苦手復習')},
+ stats(){go(()=>{
+   const days=Object.keys(S.log).sort().reverse().slice(0,7);
+   const tot=Object.values(S.log).reduce((a,b)=>({n:a.n+b.n,c:a.c+b.c}),{n:0,c:0});
+   app.innerHTML=`<div class="card"><b>累計</b><div class="big">${tot.n}問 / 正答率 ${tot.n?Math.round(tot.c/tot.n*100):0}%</div>
+   <div class="stat"><span>覚えた単語カード</span><span>${Object.keys(S.known).length} / ${WORDS.length+PHRASES.length}</span></div>
+   <div class="stat"><span>苦手問題</span><span>${Object.keys(S.wrong).length}</span></div></div>
+   <div class="card"><b>直近の記録</b>${days.map(d=>`<div class="stat"><span>${d}</span><span>${S.log[d].c}/${S.log[d].n} 正解</span></div>`).join('')||'<div class="hint">まだ記録がありません</div>'}</div>
+   <div class="card"><b>ベストスコア</b>${Object.entries(S.best).map(([k,v])=>`<div class="stat"><span>${esc(k)}</span><span>${v}%</span></div>`).join('')||'<div class="hint">まだありません</div>'}</div>
+   <button class="btn" id="rs">記録をリセット</button>`;
+   $('#rs').onclick=()=>{if(confirm('学習記録をすべて消しますか？')){S={wrong:{},known:{},log:{},best:{}};save();home()}};
+ },'学習記録')},
+ tips(){go(()=>{
+   app.innerHTML=`<div class="card" style="line-height:1.8;font-size:15px"><b>二次面接の流れ</b><br>
+   ①入室・あいさつ → ②カードの黙読(20秒) → ③音読 → ④質問4つ → 退室<br><br>
+   <b>コツ</b><br>・大きな声ではっきり。<br>・わからなくても黙らず "Could you say that again, please?" と聞き返してOK。<br>・質問は①パッセージ ②イラスト2つ ③自分のこと。<br>・主語＋動詞のある文で答える（Yes. だけで終わらない）。<br><br>
+   <b>使えるフレーズ</b><br>・I like ~ because ~.<br>・I usually ~ on weekends.<br>・Could you say that again, please?</div>`;
+ },'二次面接のコツ')}
+};
+
+function cardRun(list){
+  list=sh(list);let i=0,flip=false;
+  if(!list.length){app.innerHTML='<div class="card">対象のカードがありません</div>';return}
+  function draw(){
+    if(i>=list.length){app.innerHTML='<div class="card"><div class="big">🎉 完了！</div></div><button class="btn primary" id="hm">ホームへ</button>';$('#hm').onclick=home;return}
+    const w=list[i];
+    app.innerHTML=`<div class="prog"><i style="width:${i/list.length*100}%"></i></div><div class="hint">${i+1} / ${list.length}　タップでめくる</div>
+    <div class="card flash" id="fl">${flip?`<div class="m">${esc(w[1])}</div><div style="margin-top:14px">${esc(w[2])}</div><div class="hint">${esc(w[3])}</div>`:`<div class="w">${esc(w[0])}</div><button class="sp" id="sp">🔊</button>`}</div>
+    <div class="row"><button class="btn" id="no">もう一度</button><button class="btn primary" id="yes">覚えた ✓</button></div>`;
+    $('#fl').onclick=e=>{if(e.target.id==='sp'){speak(w[0]);return}flip=!flip;draw()};
+    $('#yes').onclick=()=>{S.known[w[0]]=1;save();i++;flip=false;draw()};
+    $('#no').onclick=()=>{delete S.known[w[0]];save();i++;flip=false;draw()};
+    if(!flip)speak(w[0]);
+  }
+  draw();
+}
+
+function orderRun(){
+  const items=sh(ORDER).slice(0,8);let i=0,score=0;
+  function show(){
+    if(i>=items.length){app.innerHTML=`<div class="card"><div class="big">${score} / ${items.length}</div></div><button class="btn primary" id="a">もう一度</button><button class="btn" id="h">ホームへ</button>`;$('#a').onclick=orderRun;$('#h').onclick=home;return}
+    const [jp,en]=items[i];const words=en.replace(/[.?!]$/,'').split(' ');const punct=en.slice(-1);
+    const pool=sh(words.map((w,k)=>({w,k})));let chosen=[];
+    app.innerHTML=`<div class="prog"><i style="width:${i/items.length*100}%"></i></div><div class="hint">${i+1} / ${items.length}</div>
+    <div class="card"><div class="q">${esc(jp)}</div><div class="ans" id="ans"></div><div id="pool"></div><div id="fb"></div>
+    <div class="row"><button class="btn" id="clr">やり直し</button><button class="btn primary" id="chk">答え合わせ</button></div></div>`;
+    function render(){
+      $('#ans').innerHTML=chosen.map(c=>`<span class="chip" data-k="${c.k}">${esc(c.w)}</span>`).join('');
+      $('#pool').innerHTML=pool.map(c=>`<span class="chip ${chosen.includes(c)?'used':''}" data-k="${c.k}">${esc(c.w)}</span>`).join('');
+      $('#pool').querySelectorAll('.chip').forEach((el,idx)=>el.onclick=()=>{const c=pool[idx];if(!chosen.includes(c)){chosen.push(c);render()}});
+      $('#ans').querySelectorAll('.chip').forEach((el,idx)=>el.onclick=()=>{chosen.splice(idx,1);render()});
+    }
+    render();
+    $('#clr').onclick=()=>{chosen=[];render()};
+    $('#chk').onclick=()=>{
+      const got=chosen.map(c=>c.w).join(' ')+punct, ok=got===en;
+      if(ok)score++;logAnswer('o'+ORDER.findIndex(o=>o[1]===en),ok);
+      $('#fb').innerHTML=`<div class="big" style="color:var(--${ok?'ok':'ng'})">${ok?'⭕ 正解！':'❌ ざんねん'}</div><div class="exp">正解：${esc(en)}</div><button class="btn primary" id="nx">次へ →</button>`;
+      $('#chk').disabled=true;$('#nx').onclick=()=>{i++;show()};speak(en);
+    };
+  }
+  show();
+}
+
+home();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
