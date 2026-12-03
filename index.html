@@ -48,8 +48,12 @@ main{max-width:640px;margin:0 auto;padding:16px}
 <body>
 <header><button id="back" hidden>← 戻る</button><h1 id="title">英検3級 合格ツール</h1><span id="streak" class="hint" style="color:#fff"></span></header>
 <main id="app"></main>
-<footer style="text-align:center;color:var(--sub);font-size:12px;padding:16px">v1</footer>
+<footer style="text-align:center;color:var(--sub);font-size:12px;padding:16px">v2</footer>
 <script src="data.js"></script>
+<script src="words_a.js"></script>
+<script src="words_b.js"></script>
+<script src="words_c.js"></script>
+<script>{const s=new Set();for(let i=0;i<WORDS.length;i++){const k=WORDS[i][0].toLowerCase();if(s.has(k)){WORDS.splice(i--,1)}else s.add(k)}}</script>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -150,7 +154,7 @@ function shuffleChoices(it){const c=it.choices.map((t,k)=>({t,k}));const s=sh(c)
 function wordItems(n,dir){
   const pool=[...WORDS,...PHRASES];
   return sh(pool).slice(0,n).map(w=>{
-    const wi=pool.indexOf(w);
+    const wi=':'+w[0]+':';
     const others=sh(pool.filter(x=>x!==w)).slice(0,3);
     if(dir==='e2j'){
       return shuffleChoices({q:w[0],choices:[w[1],...others.map(o=>o[1])],ans:0,exp:`${w[0]} = ${w[1]}\n${w[2]}（${w[3]}）`,key:'w'+wi+'e',speak:w[0]});
@@ -196,7 +200,7 @@ const modes={
    const items=[];
    keys.forEach(k=>{
      if(all[k])items.push(shuffleChoices(all[k]));
-     else if(k[0]==='w'){const idx=parseInt(k.slice(1));const dir=k.slice(-1);const w=pool[idx];if(w){const o=sh(pool.filter(x=>x!==w)).slice(0,3);
+     else if(k[0]==='w'&&k[1]===':'){const dir=k.slice(-1);const w=pool.find(x=>x[0]===k.slice(2,-2));if(w){const o=sh(pool.filter(x=>x!==w)).slice(0,3);
        items.push(shuffleChoices(dir==='e'?{q:w[0],choices:[w[1],...o.map(x=>x[1])],ans:0,exp:`${w[0]} = ${w[1]}\n${w[2]}`,key:k,speak:w[0]}:{q:w[1],choices:[w[0],...o.map(x=>x[0])],ans:0,exp:`${w[1]} = ${w[0]}\n${w[2]}`,key:k,speak:w[0]}))}}
    });
    runQuiz(sh(items).slice(0,15),'苦手復習',modes.weak);
